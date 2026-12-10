@@ -299,6 +299,10 @@ body:not(.on-build) .b-bar { display: none; }
 #co-note { margin: 0; color: var(--muted); font-size: .9rem; }
 #co-err { margin: 0; color: var(--accent); font-weight: 800; }
 .co-send { min-height: 54px; border: 0; border-radius: 999px; background: var(--ink); color: var(--butter); font: 800 1.1rem var(--font-display); cursor: pointer; }
+.half-pick { display: grid; gap: 10px; margin-top: 10px; }
+.half-row { display: grid; gap: 4px; }
+.half-lbl { font-weight: 700; font-size: .95rem; color: var(--accent); }
+.half-sel { width: 100%; min-height: 48px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--muted); border-radius: 14px; }
 </style>
 </head>
 <body>
@@ -1346,7 +1350,7 @@ MENU.forEach(function (sec) {
   sec.groups.forEach(function (g) {
     g.items.forEach(function (arr) {
       const id = sec.id + "-" + (++n);
-      ITEMS[id] = { id: id, name: arr[0], ing: arr[1], prices: arr.slice(2), cat: sec.id };
+      ITEMS[id] = { id: id, name: arr[0], ing: arr[1], prices: arr.slice(2), cat: sec.id, picker: arr[0] === "بيتزا نصين" };
     });
   });
 });
@@ -1358,11 +1362,12 @@ function sizesHTML(it) {
       return '<button type="button" class="size" data-size="' + i + '" aria-pressed="' + (i === 0) + '">' + sizeWord(i) + ' <b>' + p + '</b></button>';
     }).join("") + '</div>';
 }
-function controlsHTML(it) {
+function controlsHTML(it, inDetail) {
+  const pick = it.picker && !inDetail;   // on the list card, the button opens the item so the two halves can be picked
   return sizesHTML(it) +
     '<div class="foot">' +
       '<span class="price" data-price>' + it.prices[0] + '</span>' +
-      '<button type="button" class="add"><span class="plus" aria-hidden="true">+</span> أضف للطلب</button>' +
+      '<button type="button" class="add"' + (pick ? ' data-open="' + it.id + '"' : '') + '><span class="plus" aria-hidden="true">+</span> ' + (pick ? 'اختار النصين' : 'أضف للطلب') + '</button>' +
       '<div class="qty" hidden>' +
         '<button type="button" data-act="dec" aria-label="قلل الكمية">−</button>' +
         '<output aria-live="polite">1</output>' +
@@ -1430,22 +1435,68 @@ function setTab(btn) {
 function stageDelay(d) { return 0.15 + (d - 0.15) * 0.4; }
 function renderDetail(id) {
   const it = ITEMS[id], sec = MENU.find(function (s) { return s.id === it.cat; });
-  const layers = layersOf(it);
+  const layers = it.picker ? [] : layersOf(it);
   curDetail = id;
   $("#d-root").dataset.id = id;
   $("#d-root").style.setProperty("--tint", "var(--t-" + it.cat + ")");
   $("#d-back").dataset.arg = it.cat;
   $("#d-title").textContent = sec.title;
   $("#d-name").textContent = it.name;
-  $("#d-stage").innerHTML = PHOTOS[it.name] ? photoSVG(it) : artKeyOf(it.name) ? artSVG(artKeyOf(it.name), it.name) : '<svg viewBox="0 0 120 120" role="img" aria-label="' + esc(it.name) + ' بتتبني طبقة طبقة">' +
+  $("#d-stage").innerHTML = it.picker ? halfStage(id) : PHOTOS[it.name] ? photoSVG(it) : artKeyOf(it.name) ? artSVG(artKeyOf(it.name), it.name) : '<svg viewBox="0 0 120 120" role="img" aria-label="' + esc(it.name) + ' بتتبني طبقة طبقة">' +
     layers.concat(layers.cap ? [layers.cap] : []).map(function (l) { return '<g class="lyr" style="--d:' + stageDelay(l.d).toFixed(2) + 's">' + l.svg + '</g>'; }).join("") + '</svg>';
-  $("#d-controls").innerHTML = controlsHTML(it);
-  $("#d-steps").innerHTML = layers.map(function (l) {
+  $("#d-controls").innerHTML = (it.picker ? halfPickersHTML(id) : "") + controlsHTML(it, true);
+  $("#d-steps").innerHTML = it.picker ? halfStepsHTML(id) : layers.map(function (l) {
     return '<li class="step" style="--d:' + l.d.toFixed(2) + 's"><span class="ico">' + (l.icon ? iconSVG(l.icon, l.img) : baseIcon(l.color)) +
       '</span><span class="step-t">' + esc(l.label) + '</span></li>';
   }).join("");
   refresh();
 }
+
+/* Half and half pizza (بيتزا نصين): the customer picks the first and the second half from the pizza list. One price, always 170. */
+function halfChoices() { return Object.keys(ITEMS).filter(function (k) { const x = ITEMS[k]; return x.cat === "pizza" && !x.picker && !x.pair; }); }
+function halfName(it) { return it.name.replace(/^بيتزا\s+/, ""); }
+const halfSel = {};   // picker item id -> { a: first half item id, b: second half item id }
+function halfSelOf(id) {
+  if (!halfSel[id]) { const l = halfChoices(); halfSel[id] = { a: l[0], b: l[1] }; }
+  return halfSel[id];
+}
+function halfInner(id) { return art(ITEMS[id]).replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, ""); }
+function halfStage(id) {
+  const s = halfSelOf(id), A = ITEMS[s.a], B = ITEMS[s.b];
+  return '<svg viewBox="0 0 120 120" role="img" aria-label="نص ' + esc(halfName(A)) + ' ونص ' + esc(halfName(B)) + '">' +
+    '<defs><clipPath id="half-l"><rect x="0" y="0" width="60" height="120"/></clipPath><clipPath id="half-r"><rect x="60" y="0" width="60" height="120"/></clipPath></defs>' +
+    '<g clip-path="url(#half-l)">' + halfInner(s.a) + '</g>' +
+    '<g clip-path="url(#half-r)">' + halfInner(s.b) + '</g>' +
+    '<path d="M60 3 L60 117"' + SK("crust-l", 2.6) + '/></svg>';
+}
+function halfPickersHTML(id) {
+  const s = halfSelOf(id), list = halfChoices();
+  return '<div class="half-pick">' + [["a", "النص الأول"], ["b", "النص التاني"]].map(function (r) {
+    return '<label class="half-row"><span class="half-lbl">' + r[1] + '</span><select class="half-sel" data-half="' + r[0] + '">' +
+      list.map(function (pid) { return '<option value="' + pid + '"' + (s[r[0]] === pid ? ' selected' : '') + '>' + esc(halfName(ITEMS[pid])) + '</option>'; }).join("") +
+      '</select></label>';
+  }).join("") + '</div>';
+}
+function halfStepsHTML(id) {
+  const s = halfSelOf(id);
+  return [["النص الأول", s.a], ["النص التاني", s.b]].map(function (r, i) {
+    const it = ITEMS[r[1]];
+    return '<li class="step" style="--d:' + (0.15 + i * 0.2).toFixed(2) + 's"><span class="step-t">' + r[0] + ': ' + esc(halfName(it)) + (it.ing ? ' - ' + esc(it.ing) : '') + '</span></li>';
+  }).join("");
+}
+function pickHalf(k, v) { halfSelOf(curDetail)[k] = v; renderDetail(curDetail); }
+function addPair() {
+  const s = halfSelOf(curDetail), A = ITEMS[s.a], B = ITEMS[s.b];
+  const id = "half-" + s.a + "-" + s.b;
+  if (!ITEMS[id]) ITEMS[id] = { id: id, name: "بيتزا نصين: نص " + halfName(A) + " + نص " + halfName(B), ing: "", prices: [ITEMS[curDetail].prices[0]], cat: "pizza", pair: true };
+  const key = id + ":0";
+  cart[key] = Math.min(99, (cart[key] || 0) + 1);
+  refresh();
+  bumpCart();
+}
+document.addEventListener("change", function (e) {
+  if (e.target.classList && e.target.classList.contains("half-sel") && curDetail && ITEMS[curDetail].picker) pickHalf(e.target.dataset.half, e.target.value);
+});
 
 // Screens: the intro, the category list, one category, one product. Each screen is shown alone.
 const SCREENS = ["intro", "cats", "cat", "detail", "build"];
@@ -1560,7 +1611,7 @@ document.addEventListener("click", function (e) {
   if (item && item.dataset.id) {
     const id = item.dataset.id, key = id + ":" + (sel[id] || 0);
     if (btn.classList.contains("size")) { sel[id] = +btn.dataset.size; refresh(); return; }
-    if (btn.classList.contains("add")) { cart[key] = 1; refresh(); bumpCart(); return; }
+    if (btn.classList.contains("add")) { if (ITEMS[id].picker) { addPair(); return; } cart[key] = 1; refresh(); bumpCart(); return; }
     if (btn.dataset.act) { setQty(key, (cart[key] || 0) + (btn.dataset.act === "inc" ? 1 : -1)); }
     return;
   }
@@ -1707,7 +1758,7 @@ function addBuild() {
 
 function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
 function saveCart() {
-  store("cc-cart", { at: Date.now(), rows: Object.keys(cart).map(function (k) { const it = ITEMS[k.split(":")[0]]; return { k: k, q: cart[k], name: it.name, custom: it.custom ? it : null }; }) });
+  store("cc-cart", { at: Date.now(), rows: Object.keys(cart).map(function (k) { const it = ITEMS[k.split(":")[0]]; return { k: k, q: cart[k], name: it.name, custom: (it.custom || it.pair) ? it : null }; }) });
 }
 (function restore() {
   const d = store("cc-cart");
