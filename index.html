@@ -14,8 +14,8 @@
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;700;800&family=Fredoka:wght@500;600&family=Tajawal:wght@400;500;700;800&display=swap"></noscript>
 <style>
 /* Layout: a phone-style menu. An animated intro where a pizza rolls in and a crêpe folds onto the plate,
-   then one screen of categories, one screen per category, and a product screen where the picture builds
-   up layer by layer. The order summary sits in the sticky top bar of every screen (tap it to open the order);
+   then one screen of categories, one screen per category, and a product screen where the picture
+   shows at once. The order summary sits in the sticky top bar of every screen (tap it to open the order);
    the order bar sits right under the items on a category page, and stays fixed at the bottom on the other screens. */
 :root {
   --bg: #fbf6ef; --surface: #ffffff; --ink: #2a1b1f; --muted: #6f6063; --line: #eee4d8;
@@ -145,9 +145,8 @@ a { color: inherit; }
 .detail { min-width: 0; --tint: var(--t-pizza); }
 .stage { max-width: 440px; margin: 0 auto; padding: 18px; border-radius: 30px; background: var(--tint); display: grid; place-items: center; }
 .stage svg { width: min(100%, 300px); height: auto; display: block; overflow: visible; }
-.lyr { transform-box: fill-box; transform-origin: 50% 50%; animation: lyr .6s cubic-bezier(.2, .9, .3, 1.2) both; animation-delay: var(--d); }
-@keyframes lyr { from { opacity: 0; transform: translateY(-18px) scale(.6); } to { opacity: 1; transform: none; } }
-.d-tools { display: flex; justify-content: center; margin: 12px 0 0; }
+/* The picture's layers show at once: no build animation and no delay (round 3). */
+.lyr { transform-box: fill-box; transform-origin: 50% 50%; animation: none; }
 .replay { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 700; font-size: 1rem; cursor: pointer; }
 .d-name { margin: 18px 0 6px; font: 800 1.8rem/1.25 var(--font-display); overflow-wrap: anywhere; text-wrap: balance; }
 .detail .sizes { max-width: 360px; }
@@ -282,7 +281,6 @@ body:not(.on-build) .b-bar { display: none; }
 /* v24: the category, item and builder screens are never blank. Tiles and cards show at once; the item picture
    finishes building in under a second (its layers used to wait up to ~2.9 s). The replay button still builds it. */
 .fill { animation-delay: calc(var(--d) * .2); }
-.lyr { animation-delay: calc(var(--d) * .5); }
 .crepe-in { animation-delay: .3s; }
 .roll { animation-duration: .8s; }
 
@@ -400,7 +398,6 @@ body:not(.on-build) .b-bar { display: none; }
   <div class="wrap">
     <section class="item detail" id="d-root">
       <div class="stage" id="d-stage"></div>
-      <div class="d-tools"><button type="button" class="replay" id="d-replay">شوف الصورة بتتبني من الأول</button></div>
       <h3 class="d-name" id="d-name"></h3>
       <div id="d-controls"></div>
       <h4 class="sub">الطبقات والمكونات</h4>
@@ -538,7 +535,7 @@ const MENU = [
     ] }
   ] },
   { id: "burgers", chip: "البرجر", title: "البرجر", groups: [
-    { items: [
+    { title: "برجر مميز", items: [
       ["هالبينو برجر", "قطعة لحم مشوية - خس - طماطم - بصل - خيار مخلل - فلفل هالبينيو حار - شريحة جبن - أمريكانا - صوص سويت شيلي الحار", 140],
       ["بيف بيكو", "قطعة لحم مشوية - خس - طماطم - بصل - خيار مخلل - خليط من هوت دوج - فلفل ألوان - مشروم - صوص باربيكيو - قطع روزبيف - شريحة جبن أمريكانا", 150],
       ["بيتزا برجر", "عجينة كورنر الخاصة - قطعة لحم - جبنة موزريلا - صوص شيدر - فلفل الوان - زيتون", 150]
@@ -1431,8 +1428,6 @@ function setTab(btn) {
   body.querySelectorAll(".ctab").forEach(function (t) { const on = t === btn; t.classList.toggle("on", on); t.setAttribute("aria-selected", String(on)); });
   body.querySelectorAll(".tabpanel").forEach(function (p) { p.hidden = p.dataset.panel !== idx; });
 }
-// v18: the picture's layers come in over about 2 s (was up to ~4.5 s), so the item view is not left half empty for long.
-function stageDelay(d) { return 0.15 + (d - 0.15) * 0.4; }
 function renderDetail(id) {
   const it = ITEMS[id], sec = MENU.find(function (s) { return s.id === it.cat; });
   const layers = it.picker ? [] : layersOf(it);
@@ -1443,7 +1438,7 @@ function renderDetail(id) {
   $("#d-title").textContent = sec.title;
   $("#d-name").textContent = it.name;
   $("#d-stage").innerHTML = it.picker ? halfStage(id) : PHOTOS[it.name] ? photoSVG(it) : artKeyOf(it.name) ? artSVG(artKeyOf(it.name), it.name) : '<svg viewBox="0 0 120 120" role="img" aria-label="' + esc(it.name) + ' بتتبني طبقة طبقة">' +
-    layers.concat(layers.cap ? [layers.cap] : []).map(function (l) { return '<g class="lyr" style="--d:' + stageDelay(l.d).toFixed(2) + 's">' + l.svg + '</g>'; }).join("") + '</svg>';
+    layers.concat(layers.cap ? [layers.cap] : []).map(function (l) { return '<g class="lyr">' + l.svg + '</g>'; }).join("") + '</svg>';
   $("#d-controls").innerHTML = (it.picker ? halfPickersHTML(id) : "") + controlsHTML(it, true);
   $("#d-steps").innerHTML = it.picker ? halfStepsHTML(id) : layers.map(function (l) {
     return '<li class="step" style="--d:' + l.d.toFixed(2) + 's"><span class="ico">' + (l.icon ? iconSVG(l.icon, l.img) : baseIcon(l.color)) +
@@ -1471,9 +1466,11 @@ function halfStage(id) {
 }
 function halfPickersHTML(id) {
   const s = halfSelOf(id), list = halfChoices();
-  return '<div class="half-pick">' + [["a", "النص الأول"], ["b", "النص التاني"]].map(function (r) {
+  // Each picker disables the pizza the other picker holds, so the same pizza cannot be picked for both halves.
+  return '<div class="half-pick">' + [["a", "النص الأول", "b"], ["b", "النص التاني", "a"]].map(function (r) {
+    const taken = s[r[2]];
     return '<label class="half-row"><span class="half-lbl">' + r[1] + '</span><select class="half-sel" data-half="' + r[0] + '">' +
-      list.map(function (pid) { return '<option value="' + pid + '"' + (s[r[0]] === pid ? ' selected' : '') + '>' + esc(halfName(ITEMS[pid])) + '</option>'; }).join("") +
+      list.map(function (pid) { return '<option value="' + pid + '"' + (s[r[0]] === pid ? ' selected' : '') + (pid === taken ? ' disabled' : '') + '>' + esc(halfName(ITEMS[pid])) + '</option>'; }).join("") +
       '</select></label>';
   }).join("") + '</div>';
 }
@@ -1484,7 +1481,12 @@ function halfStepsHTML(id) {
     return '<li class="step" style="--d:' + (0.15 + i * 0.2).toFixed(2) + 's"><span class="step-t">' + r[0] + ': ' + esc(halfName(it)) + (it.ing ? ' - ' + esc(it.ing) : '') + '</span></li>';
   }).join("");
 }
-function pickHalf(k, v) { halfSelOf(curDetail)[k] = v; renderDetail(curDetail); }
+// The two pickers exclude each other: a pizza chosen in one picker is disabled in the other (see halfPickersHTML).
+function pickHalf(k, v) {
+  const s = halfSelOf(curDetail), other = k === "a" ? "b" : "a";
+  if (v !== s[other]) s[k] = v;
+  renderDetail(curDetail);
+}
 function addPair() {
   const s = halfSelOf(curDetail), A = ITEMS[s.a], B = ITEMS[s.b];
   const id = "half-" + s.a + "-" + s.b;
@@ -1603,7 +1605,6 @@ document.addEventListener("click", function (e) {
   }
   if (btn.classList.contains("ctab")) { setTab(btn); return; }
   if (btn.dataset.b) { buildPick(btn.dataset.b, btn.dataset.v); return; }
-  if (btn.id === "d-replay") { renderDetail(curDetail); return; }
   if (btn.classList.contains("back") && history.state && history.state.n > 0) { history.back(); return; }
   if (btn.dataset.go) { show(btn.dataset.go, btn.dataset.arg || null); return; }
   if (btn.dataset.open) { show("detail", btn.dataset.open); return; }
